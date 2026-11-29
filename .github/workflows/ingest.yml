@@ -22,8 +22,10 @@ jobs:
     steps:
       - name: Install dependencies
         run: |
+          sudo apt-get install -y ffmpeg
           pip install yt-dlp curl_cffi
           yt-dlp --version
+          ffmpeg -version | head -1
 
       - name: Download from Vimeo
         run: |
