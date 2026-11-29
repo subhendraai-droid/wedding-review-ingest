@@ -22,6 +22,7 @@ jobs:
     steps:
       - name: Install dependencies
         run: |
+          sudo apt-get update -y
           sudo apt-get install -y ffmpeg
           pip install yt-dlp curl_cffi
           yt-dlp --version
