@@ -8,9 +8,16 @@ on:
       video_type:
         description: Video type (highlights or formalities)
         required: true
+      source_type:
+        description: Source type (vimeo, gdrive_file, gdrive_folder)
+        required: false
+        default: vimeo
+      source_id:
+        description: Source ID (Vimeo video ID or Google Drive file/folder ID)
+        required: false
       vimeo_id:
-        description: Vimeo video ID
-        required: true
+        description: Vimeo video ID (legacy, used when source_type is vimeo)
+        required: false
       cf_worker_url:
         description: CF Worker URL
         required: true
@@ -24,20 +31,60 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo apt-get install -y ffmpeg
-          pip install yt-dlp curl_cffi
+          pip install yt-dlp curl_cffi gdown
           yt-dlp --version
           ffmpeg -version | head -1
+          gdown --version
 
-      - name: Download from Vimeo
+      - name: Download video
         run: |
-          PLAYER_URL="https://player.vimeo.com/video/${{ inputs.vimeo_id }}"
-          yt-dlp \
-            --no-playlist \
-            -f "bestvideo+bestaudio/best" \
-            --merge-output-format mp4 \
-            --video-password "${{ secrets.VIMEO_PASSWORD }}" \
-            -o /tmp/wedding.mp4 \
-            "$PLAYER_URL"
+          SOURCE_TYPE="${{ inputs.source_type }}"
+          SOURCE_ID="${{ inputs.source_id }}"
+          # Fall back to vimeo_id for legacy runs
+          if [ -z "$SOURCE_ID" ]; then SOURCE_ID="${{ inputs.vimeo_id }}"; SOURCE_TYPE="vimeo"; fi
+          if [ -z "$SOURCE_TYPE" ] || [ "$SOURCE_TYPE" = "" ]; then SOURCE_TYPE="vimeo"; fi
+
+          echo "Source type: $SOURCE_TYPE"
+          echo "Source ID: $SOURCE_ID"
+
+          if [ "$SOURCE_TYPE" = "vimeo" ]; then
+            PLAYER_URL="https://player.vimeo.com/video/$SOURCE_ID"
+            yt-dlp \
+              --no-playlist \
+              -f "bestvideo+bestaudio/best" \
+              --merge-output-format mp4 \
+              --video-password "${{ secrets.VIMEO_PASSWORD }}" \
+              -o /tmp/wedding.mp4 \
+              "$PLAYER_URL"
+
+          elif [ "$SOURCE_TYPE" = "gdrive_file" ]; then
+            gdown --id "$SOURCE_ID" -O /tmp/wedding_raw --no-cookies
+            # Rename to mp4 if needed (gdown keeps original extension)
+            DOWNLOADED=$(ls /tmp/wedding_raw* 2>/dev/null | head -1)
+            if [ -z "$DOWNLOADED" ]; then
+              # gdown may have saved as the file's original name in /tmp
+              DOWNLOADED=$(find /tmp -maxdepth 1 -newer /tmp -type f | head -1)
+            fi
+            if [ -n "$DOWNLOADED" ]; then
+              cp "$DOWNLOADED" /tmp/wedding.mp4
+            else
+              echo "ERROR: gdown did not produce a file"
+              exit 1
+            fi
+
+          elif [ "$SOURCE_TYPE" = "gdrive_folder" ]; then
+            mkdir -p /tmp/gdrive
+            gdown --folder "https://drive.google.com/drive/folders/$SOURCE_ID" -O /tmp/gdrive --no-cookies
+            # Find first video file (largest if multiple, prefer mp4/mov)
+            VIDEO_FILE=$(find /tmp/gdrive -type f \( -iname "*.mp4" -o -iname "*.mov" -o -iname "*.avi" -o -iname "*.mkv" \) -printf '%s %p\n' | sort -rn | head -1 | awk '{print $2}')
+            if [ -z "$VIDEO_FILE" ]; then
+              echo "ERROR: No video file found in Drive folder"
+              exit 1
+            fi
+            echo "Using video file: $VIDEO_FILE"
+            cp "$VIDEO_FILE" /tmp/wedding.mp4
+          fi
+
           ls -lh /tmp/wedding.mp4
 
       - name: Create Mux Direct Upload
