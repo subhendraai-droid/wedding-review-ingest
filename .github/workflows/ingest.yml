@@ -58,19 +58,7 @@ jobs:
               "$PLAYER_URL"
 
           elif [ "$SOURCE_TYPE" = "gdrive_file" ]; then
-            gdown --id "$SOURCE_ID" -O /tmp/wedding_raw --no-cookies
-            # Rename to mp4 if needed (gdown keeps original extension)
-            DOWNLOADED=$(ls /tmp/wedding_raw* 2>/dev/null | head -1)
-            if [ -z "$DOWNLOADED" ]; then
-              # gdown may have saved as the file's original name in /tmp
-              DOWNLOADED=$(find /tmp -maxdepth 1 -newer /tmp -type f | head -1)
-            fi
-            if [ -n "$DOWNLOADED" ]; then
-              cp "$DOWNLOADED" /tmp/wedding.mp4
-            else
-              echo "ERROR: gdown did not produce a file"
-              exit 1
-            fi
+              gdown "https://drive.google.com/uc?id=$SOURCE_ID" -O /tmp/wedding.mp4 --no-cookies
 
           elif [ "$SOURCE_TYPE" = "gdrive_folder" ]; then
             mkdir -p /tmp/gdrive
